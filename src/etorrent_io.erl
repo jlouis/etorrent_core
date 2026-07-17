@@ -98,7 +98,7 @@
 
 -record(state, {
     torrent :: torrent_id(),
-    pieces  :: array(),
+    pieces  :: array:array(),
     file_list :: [{string(), pos_integer()}],
     files_open :: list(#io_file{}),
     files_max  :: pos_integer()}).
@@ -396,9 +396,10 @@ schedule_io_operation(Directory, RelPath) ->
                   <<_:160>>) -> {ok, integer()} | wrong_hash.
 check_piece(TorrentID, Pieceindex, Piecehash) ->
     {ok, Piecebin} = etorrent_io:read_piece(TorrentID, Pieceindex),
-    case etorrent_utils:sha(Piecebin) of
-        Piecehash  -> {ok, byte_size(Piecebin)};
-        _OtherHash -> wrong_hash
+    ActualHash = etorrent_utils:sha(Piecebin),
+    case Piecehash == ActualHash of
+        true  -> {ok, byte_size(Piecebin)};
+        false -> wrong_hash
     end.
 
 %% ----------------------------------------------------------------------
