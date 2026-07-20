@@ -33,10 +33,6 @@
 
 -behaviour(gen_server).
 
--ifdef(TEST).
--include_lib("proper/include/proper.hrl").
--include_lib("eunit/include/eunit.hrl").
--endif.
 
 %% API
 -export([start_link/4, completed/1, update_tracker/1]).
@@ -47,13 +43,17 @@
 
 -export([ifaddrs/0]).
 
+%% test helpers; internals reachable via export_all in the test profile
+-export([test_state/4]).
+
+
 -type tier() :: etorrent_types:tier().
 -record(state, {queued_message = none :: none | started,
                 %% The hard timer is the time we *must* wait on the tracker.
                 %% soft timer may be overridden if we want to change state.
                 soft_timer     :: reference() | none,
                 hard_timer     :: reference() | none,
-                url = [[]]     :: [tier()],
+                url = [[]]   :: [tier()],
                 info_hash      :: binary(),
                 peer_id        :: binary(),
                 control_pid    :: pid(),
@@ -162,7 +162,10 @@ handle_info(_Info, State) ->
 terminate(Reason, S) when Reason =:= shutdown; Reason =:= normal ->
     _NS = contact_tracker(stopped, S),
     ok;
-terminate(Reason, _S) ->
+terminate(Reason, S) ->
+    catch ets:insert(torrent_crash_log,
+        {tracker_comm, S#state.torrent_id, Reason,
+         erlang:system_time(millisecond)}),
     lager:warning("Terminating due to ~p", [Reason]),
     ok.
 
@@ -233,16 +236,14 @@ identify_url_type(Url) ->
     case etorrent_http_uri:parse(Url) of
         {S1, _UserInfo, Host, Port, _Path, _Query} ->
             case S1 of
-                http ->
-                    http;
-                udp ->
-                    {udp, Host, Port}
+                http  -> http;
+                https -> http;
+                udp   -> {udp, Host, Port}
             end;
         {error, Reason} ->
             lager:error("Unknown URL type for url ~s, error: ~p",
                         [Url, Reason]),
             exit(identify_url_type)
-
     end.
 
 %% @doc Disconnect from tracker designated by its url.
@@ -319,7 +320,7 @@ contact_tracker_udp(Url, TrackerID, TrackerIP, TrackerPort, Event,
            Timeout) of
         {ok, Peers, Status} ->
             lager:debug("UDP reply handled"),
-            {Interval, MinInterval} = 
+            {Interval, MinInterval} =
                 handle_udp_response(Url, Id, Peers, Status),
             {ok, handle_timeout(Interval, MinInterval, S)};
         {error, Reason} ->
@@ -496,12 +497,10 @@ first_tracker_id([]) -> undefined.
 %%% Test
 %%% ----------------------------------------------------------------------
 
--ifdef(TEST).
-
-first_tracker_id_test_() ->
-    [?_assertEqual(10,
-                   first_tracker_id([[{10,"http://bt3.rutracker.org/ann?uk=xxxxxxxxxx"}],
-                                     [{11,"http://retracker.local/announce"}]]))
-    ].
-
--endif.
+%% Build a minimal #state{} for etorrent_tracker_communication_tests.
+%% The record is internal to this module, so the constructor lives here.
+test_state(TorrentId, InfoHash, PeerId, Timeout) ->
+    #state{torrent_id = TorrentId,
+           info_hash  = InfoHash,
+           peer_id    = PeerId,
+           udp_tracker_connection_timeout = Timeout}.

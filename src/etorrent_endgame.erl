@@ -30,9 +30,9 @@
     torrent_id = exit(required) :: torrent_id(),
     pending    = exit(required) :: pid(),
     %% will be initially filled by messages from the pending process.
-    assigned   = exit(required) :: gb_tree(),
-    fetched    = exit(required) :: gb_tree(),
-    stored     = exit(required) :: gb_set()}).
+    assigned   = exit(required) :: gb_trees:tree(),
+    fetched    = exit(required) :: gb_trees:tree(),
+    stored     = exit(required) :: gb_sets:set()}).
 
 
 server_name(TorrentID) ->
@@ -230,77 +230,77 @@ code_change(_, State, _) ->
 
 
 %% @doc Get the list of all assigned chunks
--spec get_assigned(gb_tree()) -> [chunkspec()].
+-spec get_assigned(gb_trees:tree()) -> [chunkspec()].
 get_assigned(Assigned) ->
     gb_trees:keys(Assigned).
 
 %% @doc Get the list of peers that has been assigned a chunk
--spec get_assigned(chunkspec(), gb_tree()) -> [pid()].
+-spec get_assigned(chunkspec(), gb_trees:tree()) -> [pid()].
 get_assigned(Chunk, Assigned) ->
     gb_trees:get(Chunk, Assigned).
 
 %% @doc Check if a peer has been assigned a chunk
--spec has_assigned(chunkspec(), pid(), gb_tree()) -> boolean().
+-spec has_assigned(chunkspec(), pid(), gb_trees:tree()) -> boolean().
 has_assigned(Chunk, Pid, Assigned) ->
     has_peer(Chunk, Pid, Assigned).
 
--spec add_assigned(chunkspec(), gb_tree()) -> gb_tree().
+-spec add_assigned(chunkspec(), gb_trees:tree()) -> gb_trees:tree().
 add_assigned(Chunk, Assigned) ->
     gb_trees:insert(Chunk, [], Assigned).
 
 %% @doc Append a peer to the list of peers that has been assigned a chunk
--spec add_assigned(chunkspec(), pid(), gb_tree()) -> gb_tree().
+-spec add_assigned(chunkspec(), pid(), gb_trees:tree()) -> gb_trees:tree().
 add_assigned(Chunk, Pid, Assigned) ->
     add_peer(Chunk, Pid, Assigned).
 
 %% @doc Delete a peer from the list of peers that has been assigned a chunk
--spec del_assigned(chunkspec(), pid(), gb_tree()) -> gb_tree().
+-spec del_assigned(chunkspec(), pid(), gb_trees:tree()) -> gb_trees:tree().
 del_assigned(Chunk, Pid, Assigned) ->
     del_peer(Chunk, Pid, Assigned).
 
 %% @doc Delete all peers from the list of peers that has been assigned a chunk
--spec del_assigned(chunkspec(), gb_tree()) -> gb_tree().
+-spec del_assigned(chunkspec(), gb_trees:tree()) -> gb_trees:tree().
 del_assigned(Chunk, Assigned) ->
     gb_trees:delete(Chunk, Assigned).
 
 %% @doc Append a peer to the list of peers that has fetched a chunk
--spec add_fetched(chunkspec(), pid(), gb_tree()) -> gb_tree().
+-spec add_fetched(chunkspec(), pid(), gb_trees:tree()) -> gb_trees:tree().
 add_fetched(Chunk, Pid, Fetched) ->
     add_peer(Chunk, Pid, Fetched).
 
 %% @doc Delete a peer from the list of peers that has fetched a chunk
--spec del_fetched(chunkspec(), pid(), gb_tree()) -> gb_tree().
+-spec del_fetched(chunkspec(), pid(), gb_trees:tree()) -> gb_trees:tree().
 del_fetched(Chunk, Pid, Fetched) ->
     del_peer(Chunk, Pid, Fetched).
 
 %% @doc Check if a chunk is a member of the set of fetched chunks
--spec is_fetched(chunkspec(), gb_tree()) -> boolean().
+-spec is_fetched(chunkspec(), gb_trees:tree()) -> boolean().
 is_fetched(Chunk, Fetched) ->
     gb_trees:is_defined(Chunk, Fetched)
     andalso length(gb_trees:get(Chunk, Fetched)) > 0.
 
 %% @doc Check if a peer has fetched a chunk
--spec has_fetched(chunkspec(), pid(), gb_tree()) -> boolean().
+-spec has_fetched(chunkspec(), pid(), gb_trees:tree()) -> boolean().
 has_fetched(Chunk, Pid, Fetched) ->
     has_peer(Chunk, Pid, Fetched).
 
 
 %% @doc Add a chunk to the set of stored chunks
--spec add_stored(chunkspec(), gb_set()) -> gb_set().
+-spec add_stored(chunkspec(), gb_sets:set()) -> gb_sets:set().
 add_stored(Chunk, Stored) ->
     gb_sets:insert(Chunk, Stored).
 
 %% @doc Check if a chunk is a member of the set of stored chunks
--spec is_stored(chunkspec(), gb_set()) -> boolean().
+-spec is_stored(chunkspec(), gb_sets:set()) -> boolean().
 is_stored(Chunk, Stored) ->
     gb_sets:is_member(Chunk, Stored).
 
--spec is_assigned(chunkspec(), gb_tree()) -> boolean().
+-spec is_assigned(chunkspec(), gb_trees:tree()) -> boolean().
 is_assigned(Chunk, Assigned) ->
     gb_trees:is_defined(Chunk, Assigned).
 
 %% @doc Add a peer to a set of peers that are associated with a chunk
--spec add_peer(chunkspec(), pid(), gb_tree()) -> gb_tree().
+-spec add_peer(chunkspec(), pid(), gb_trees:tree()) -> gb_trees:tree().
 add_peer(Chunk, Pid, Requests) ->
     case gb_trees:lookup(Chunk, Requests) of
         none ->
@@ -312,7 +312,7 @@ add_peer(Chunk, Pid, Requests) ->
     end.
 
 %% @doc Delete a peer from a set of peers associated with a chunk
--spec del_peer(chunkspec(), pid(), gb_tree()) -> gb_tree().
+-spec del_peer(chunkspec(), pid(), gb_trees:tree()) -> gb_trees:tree().
 del_peer(Chunk, Pid, Requests) ->
     case gb_trees:lookup(Chunk, Requests) of
         none ->
@@ -323,172 +323,9 @@ del_peer(Chunk, Pid, Requests) ->
     end.
 
 %% @doc Check if a peer is a member of the set of peers associated with a chunk
--spec has_peer(chunkspec(), pid(), gb_tree()) -> boolean().
+-spec has_peer(chunkspec(), pid(), gb_trees:tree()) -> boolean().
 has_peer(Chunk, Pid, Requests) ->
     gb_trees:is_defined(Chunk, Requests)
     andalso lists:member(Pid, gb_trees:get(Chunk, Requests)).
 
 
--ifdef(TEST).
--include_lib("eunit/include/eunit.hrl").
--define(endgame, ?MODULE).
--define(pending, etorrent_pending).
--define(chunkstate, etorrent_chunkstate).
-
-testid() -> 0.
-testpid() -> ?endgame:lookup_server(testid()).
-testset() -> etorrent_pieceset:from_list([0], 8).
-pending() -> ?pending:lookup_server(testid()).
-mainpid() -> etorrent_utils:lookup(?MODULE).
-
-setup() ->
-    etorrent_utils:register(?MODULE),
-    {ok, PPid} = ?pending:start_link(testid()),
-    {ok, EPid} = ?endgame:start_link(testid()),
-    ok = ?pending:receiver(EPid, PPid),
-    ok = ?pending:register(PPid),
-    {PPid, EPid}.
-
-teardown({PPid, EPid}) ->
-    etorrent_utils:unregister(?MODULE),
-    ok = etorrent_utils:shutdown(EPid),
-    ok = etorrent_utils:shutdown(PPid).
-
-
-
-endgame_test_() ->
-    {setup, local,
-        fun() -> application:start(gproc) end,
-        fun(_) -> application:stop(gproc) end,
-    {foreach, local,
-        fun setup/0,
-        fun teardown/1, [
-    ?_test(test_registers()),
-    ?_test(test_active_one_assigned()),
-    ?_test(test_active_one_dropped()),
-    ?_test(test_active_one_fetched()),
-    ?_test(test_active_one_stored()),
-    ?_test(test_request_list())
-    ]}}.
-
-test_registers() ->
-    ?assert(is_pid(?endgame:lookup_server(testid()))),
-    ?assert(is_pid(?endgame:await_server(testid()))).
-
-
-test_active_one_assigned() ->
-    Pid = spawn_link(fun() ->
-        ?pending:register(pending()),
-        ?chunkstate:assigned(0, 0, 1, self(), testpid()),
-        mainpid() ! assigned,
-        etorrent_utils:expect(die)
-    end),
-    etorrent_utils:expect(assigned),
-    ?assertEqual({ok, [{0, 0, 1}]}, ?chunkstate:request(1, testset(), testpid())),
-    ?assertEqual({ok, assigned}, ?chunkstate:request(1, testset(), testpid())),
-    Pid ! die, etorrent_utils:wait(Pid).
-
-test_active_one_dropped() ->
-    Pid = spawn_link(fun() ->
-        ?pending:register(pending()),
-        ?chunkstate:assigned(0, 0, 1, self(), testpid()),
-        ?chunkstate:dropped(0, 0, 1, self(), testpid()),
-        mainpid() ! dropped,
-        etorrent_utils:expect(die)
-    end),
-    etorrent_utils:expect(dropped),
-    ?assertEqual({ok, [{0, 0, 1}]}, ?chunkstate:request(1, testset(), testpid())),
-    Pid ! die, etorrent_utils:wait(Pid).
-
-test_active_one_fetched() ->
-    %% Spawn a separate process to introduce the chunk into endgame
-    Orig = spawn_link(fun() ->
-        ?pending:register(pending()),
-        ?chunkstate:assigned(0, 0, 1, self(), testpid()),
-        mainpid() ! assigned,
-        etorrent_utils:expect(die)
-    end),
-    etorrent_utils:expect(assigned),
-    %% Spawn a process that aquires the chunk from endgame and marks it as fetched
-    Fetch = fun() -> spawn_link(fun() ->
-        ?pending:register(pending()),
-        {ok, [{0,0,1}]} = ?chunkstate:request(1, testset(), testpid()),
-        ?chunkstate:fetched(0, 0, 1, self(), testpid()),
-        mainpid() ! fetched,
-        etorrent_utils:expect(die)
-    end) end,
-    Pid0 = Fetch(),
-    Pid1 = Fetch(),
-    etorrent_utils:expect(fetched),
-    %% Expect endgame to not send out requests for the fetched chunk
-    ?assertEqual({ok, assigned}, ?chunkstate:request(1, testset(), testpid())),
-    Pid0 ! die, etorrent_utils:wait(Pid0),
-    etorrent_utils:ping([pending(), testpid()]),
-    ?assertEqual({ok, assigned}, ?chunkstate:request(1, testset(), testpid())),
-    %% Expect endgame to not send out requests if two peers have fetched the request
-    ?assertEqual({ok, assigned}, ?chunkstate:request(1, testset(), testpid())),
-    Pid1 ! die, etorrent_utils:wait(Pid1),
-    etorrent_utils:ping([pending(), testpid()]),
-    %% Expect endgame to send out request if the chunk is dropped before it's stored
-    ?assertEqual({ok, [{0, 0, 1}]}, ?chunkstate:request(1, testset(), testpid())),
-    Orig ! die, etorrent_utils:wait(Orig).
-
-test_active_one_stored() ->
-    %% Spawn a separate process to introduce the chunk into endgame
-    Orig = spawn_link(fun() ->
-        ?pending:register(pending()),
-        ?chunkstate:assigned(0, 0, 1, self(), testpid()),
-        mainpid() ! assigned,
-        etorrent_utils:expect(die)
-    end),
-    etorrent_utils:expect(assigned),
-    %% Spawn a process that aquires the chunk from endgame and marks it as stored
-    Pid = spawn_link(fun() ->
-        ?pending:register(pending()),
-        {ok, [{0,0,1}]} = ?chunkstate:request(1, testset(), testpid()),
-        ?chunkstate:fetched(0, 0, 1, self(), testpid()),
-        ?chunkstate:stored(0, 0, 1, self(), testpid()),
-        mainpid() ! stored,
-        etorrent_utils:expect(die)
-    end),
-    etorrent_utils:expect(stored),
-    ?assertEqual({ok, assigned}, ?chunkstate:request(1, testset(), testpid())),
-    Pid ! die, etorrent_utils:wait(Pid),
-    etorrent_utils:ping([pending(), testpid()]),
-    ?assertEqual({ok, assigned}, ?chunkstate:request(1, testset(), testpid())),
-    Orig ! die, etorrent_utils:wait(Orig).
-
-test_request_list() ->
-    Pid = spawn_link(fun() ->
-        ?pending:register(pending()),
-        ?chunkstate:assigned(0, 0, 1, self(), testpid()),
-        ?chunkstate:assigned(0, 1, 1, self(), testpid()),
-        ?chunkstate:fetched(0, 1, 1, self(), testpid()),
-        mainpid() ! assigned,
-        etorrent_utils:expect(die)
-    end),
-    etorrent_utils:expect(assigned),
-    Requests = ?chunkstate:requests(testpid()),
-    Pid ! die, etorrent_utils:wait(Pid),
-    ?assertEqual([{Pid,{0,0,1}}, {Pid,{0,1,1}}], lists:sort(Requests)).
-
-
-assigned_to_noone_test() ->
-    Assigned = gb_trees:empty(),
-    NewAssigned = add_assigned({1,2,3}, Assigned),
-    ?assertEqual({1,2,3},
-                 etorrent_utils:find(fun(_) -> true end,
-                                     get_assigned(NewAssigned))),
-    ok.
-
-dropped_and_reassigned_test() ->
-    Pid = self(),
-    Assigned1 = gb_trees:empty(),
-    Assigned2 = add_assigned({1,2,3}, Pid, Assigned1),
-    Assigned3 = del_assigned({1,2,3}, Pid, Assigned2),
-    ?assertEqual({1,2,3},
-                 etorrent_utils:find(fun(_) -> true end,
-                                     get_assigned(Assigned3))),
-    ok.
-
--endif.

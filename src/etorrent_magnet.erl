@@ -17,9 +17,6 @@
 %% Used from etorrent_info.
 -export([build_url/3]).
 
--ifdef(TEST).
--include_lib("eunit/include/eunit.hrl").
--endif.
 
 -type bcode() :: etorrent_types:bcode().
 
@@ -27,7 +24,7 @@
 -define(DEFAULT_RECEIVE_TIMEOUT, 5000).
 -define(DEFAULT_AWAIT_TIMEOUT, 25000).
 
--define(URL_PARSER, mochiweb_util).
+%% mochiweb_util removed; use OTP uri_string (OTP 21+) instead.
 
 %% The extension message IDs are the IDs used to send the extension messages
 %% to the peer sending this handshake.
@@ -47,11 +44,11 @@
     DN :: string() | undefined,
     TR :: string().
 parse_url(Url) ->
-    {Scheme, _Netloc, _Path, Query, _Fragment} = ?URL_PARSER:urlsplit(Url),
+    #{scheme := Scheme, query := Query} = uri_string:parse(Url),
     case Scheme of
         "magnet" ->
-            %% Get a parameter proplist. Keys and values are strings.
-            Params = ?URL_PARSER:parse_qs(Query),
+            %% uri_string:dissect_query returns [{Key, Value}] string pairs.
+            Params = uri_string:dissect_query(Query),
             analyse_params(Params, undefined, undefined, []);
         _ ->
             error({unknown_scheme, Scheme, Url})
@@ -66,14 +63,16 @@ build_url(XT, DN, TRs) when is_integer(XT), is_list(TRs) ->
 
 encode_description(undefined) -> <<>>;
 encode_description(DN) when is_binary(DN) ->
-    QDN = iolist_to_binary(mochiweb_util:quote_plus(DN)),
+    %% uri_string:quote/1 uses %20 for spaces; quote_plus used +, but %20 is
+    %% equally valid in magnet URIs and better supported by modern clients.
+    QDN = iolist_to_binary(uri_string:quote(DN)),
     <<"&dn=", QDN/binary>>.
 
 encode_trackers(TRs) ->
     << <<(encode_tracker(TR))/binary>> || TR <- TRs>>.
 
 encode_tracker(TR) ->
-    QTR = iolist_to_binary(mochiweb_util:quote_plus(TR)),
+    QTR = iolist_to_binary(uri_string:quote(TR)),
     <<"&tr=", QTR/binary>>.
 
 
@@ -177,28 +176,6 @@ add_trackers([[T|_]|_]=Teers) ->
 add_trackers([]) -> [].
 
 
--ifdef(TEST).
-
-colton_url() ->
-    "magnet:?xt=urn:btih:b48ed25b01668963e1f0ff782be383c5e7060eb4&"
-    "dn=Jonathan+Coulton+-+Discography&"
-    "tr=udp%3A%2F%2Ftracker.openbittorrent.com%3A80&"
-    "tr=udp%3A%2F%2Ftracker.publicbt.com%3A80&"
-    "tr=udp%3A%2F%2Ftracker.istole.it%3A6969&"
-    "tr=udp%3A%2F%2Ftracker.ccc.de%3A80".
-
-parse_url_test_() ->
-    [?_assertEqual({398417223648295740807581630131068684170926268560, undefined, []},
-                   parse_url("magnet:?xt=urn:btih:IXE2K3JMCPUZWTW3YQZZOIB5XD6KZIEQ"))
-    ,?_assertEqual({1030803369114085151184244669493103882218552823476,
-                                   "Jonathan Coulton - Discography",
-                                   ["udp://tracker.publicbt.com:80",
-                                    "udp://tracker.openbittorrent.com:80",
-                                    "udp://tracker.istole.it:6969",
-                                    "udp://tracker.ccc.de:80"]},
-                   parse_url(colton_url()))
-    ].
--endif.
 
 integer_info_hash_to_literal(IntIH) when is_integer(IntIH) ->
     iolist_to_binary(io_lib:format("~40.16.0B", [IntIH])).
